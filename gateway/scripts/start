@@ -1,0 +1,12 @@
+#!/bin/sh
+# Start the gateway as a transient systemd unit (blackjack-gateway). Configuration: BJG_CONFIG, default
+# data/gateway.toml. The unit does not come back by itself after a reboot.
+set -eu
+cd "$(dirname "$0")/.."; root=$(pwd -P)
+config=${BJG_CONFIG:-$root/data/gateway.toml}
+test -r "$config" || { echo "no configuration at $config: copy gateway.example.toml (see README.md)" >&2; exit 1; }
+test -x .venv/bin/python || { echo 'no environment: run scripts/setup first' >&2; exit 1; }
+if systemctl is-active --quiet blackjack-gateway; then echo 'blackjack-gateway already running' >&2; exit 1; fi
+exec systemd-run --quiet --collect --unit=blackjack-gateway --working-directory="$root" --property=UMask=0077 \
+    --property=Restart=on-failure --property=RestartSec=3 --setenv=PYTHONDONTWRITEBYTECODE=1 --setenv=PYTHONNOUSERSITE=1 \
+    "$root/.venv/bin/python" -u -m gateway "$config" serve

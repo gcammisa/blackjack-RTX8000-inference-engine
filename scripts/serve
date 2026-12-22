@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run the service in the foreground with the project's Python environment. Options: service/api_server.py --help.
+set -eu
+cd "$(dirname "$0")/.."
+umask 077;ulimit -c 0;export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+unset PYTHONPATH PYTHONOPTIMIZE
+exec .build/venv/bin/python -u service/api_server.py "$@"

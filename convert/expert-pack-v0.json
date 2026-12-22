@@ -1,0 +1,71 @@
+{
+ "layout": "bjn-expert-paired-planes-prototype",
+ "alignment": 128,
+ "blocks": {
+  "Q4_K": {
+   "bytes": 144,
+   "codes": [
+    16,
+    144
+   ],
+   "meta": [
+    0,
+    16
+   ]
+  },
+  "Q5_K": {
+   "bytes": 176,
+   "codes": [
+    16,
+    176
+   ],
+   "meta": [
+    0,
+    16
+   ]
+  },
+  "Q6_K": {
+   "bytes": 210,
+   "codes": [
+    0,
+    192
+   ],
+   "meta": [
+    192,
+    210
+   ]
+  }
+ },
+ "planes": [
+  {
+   "name": "gu_codes",
+   "field": "codes",
+   "projections": [
+    "gate",
+    "up"
+   ]
+  },
+  {
+   "name": "gu_meta",
+   "field": "meta",
+   "projections": [
+    "gate",
+    "up"
+   ]
+  },
+  {
+   "name": "down_codes",
+   "field": "codes",
+   "projections": [
+    "down"
+   ]
+  },
+  {
+   "name": "down_meta",
+   "field": "meta",
+   "projections": [
+    "down"
+   ]
+  }
+ ]
+}

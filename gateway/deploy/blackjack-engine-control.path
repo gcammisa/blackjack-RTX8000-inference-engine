@@ -1,0 +1,11 @@
+# Lets the unprivileged gateway stop and start the engine's unit, and nothing else: it writes "stop" or "start"
+# in a file, systemd (root) reacts. Adapt the path to where the gateway keeps its data.
+[Unit]
+Description=Blackjack gateway: requests to stop or start the engine
+
+[Path]
+PathChanged=/opt/blackjack-gateway/data/control/request
+Unit=blackjack-engine-control.service
+
+[Install]
+WantedBy=multi-user.target

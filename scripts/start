@@ -1,0 +1,18 @@
+#!/bin/sh
+# Start the released engine as a service: a transient systemd unit (blackjack-engine), loopback :8094 by
+# default. The GPU holds one engine; the service refuses to start while another process is on the card.
+# Settings (environment): BJN_PORT, BJN_HOST (address to listen on, default 127.0.0.1), BJN_POOL (context IDs
+# shared by all conversations), BJN_CTX (largest single request), BJN_LANES (generations at once),
+# BJN_ENCODER (gpu|cpu), BJN_EXTRA (further options of service/api_server.py).
+set -eu
+cd "$(dirname "$0")/.."; root=$(pwd -P)
+test -r .build/release/release.json || { echo 'no release: run scripts/release first' >&2;exit 1; }
+port=${BJN_PORT:-8094}
+if systemctl is-active --quiet blackjack-engine; then echo 'blackjack-engine already running' >&2;exit 1;fi
+if test -n "$(ss -Hltn "( sport = :$port )")"; then echo "Port $port already in use" >&2;exit 1;fi
+# A key the administrator wrote in .build/api/shared.key is used when present; otherwise the service creates
+# and uses .build/api/endpoint.key (random, 43 characters).
+key=;test -e .build/api/shared.key && key=--shared-key
+# shellcheck disable=SC2086
+exec systemd-run --quiet --collect --unit=blackjack-engine --working-directory="$root" --property=UMask=0077 --property=LimitCORE=0 --property=TimeoutStopSec=240 \
+    "$root/scripts/serve" --host "${BJN_HOST:-127.0.0.1}" --pool "${BJN_POOL:-1605632}" --ctx "${BJN_CTX:-520000}" --lanes "${BJN_LANES:-4}" --encoder-device "${BJN_ENCODER:-gpu}" --port "$port" $key ${BJN_EXTRA:-}

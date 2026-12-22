@@ -1,0 +1,17 @@
+#!/bin/bash
+# Build the image encoder of the service (bjn-vision-encode). It is the one part that is not ours: a small
+# process on the mtmd library of llama.cpp, fetched here at the pinned commit. The engine does not use it.
+# --fetch-only stops after fetching the source (the weight converters use its Python module `gguf`).
+# Environment: CUDACXX (nvcc, default /usr/local/cuda/bin/nvcc), BJN_ENCODER_BUILD (build directory,
+# default .build/vision-encoder: where service/site_config.py expects the result), BJN_JOBS (default 4).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rev=2d4f84836c8c1d1722496b9eb3d5d99dd1ed1ba5; src=third_party/llama.cpp; build=${BJN_ENCODER_BUILD:-.build/vision-encoder}
+if [ ! -d "$src/.git" ]; then mkdir -p third_party; git init -q "$src"; git -C "$src" remote add origin https://github.com/ggml-org/llama.cpp.git; fi
+git -C "$src" cat-file -e "$rev^{commit}" 2>/dev/null || git -C "$src" fetch --depth=1 --no-tags origin "$rev"
+[ "$(git -C "$src" rev-parse -q --verify HEAD 2>/dev/null || true)" = "$rev" ] || git -C "$src" checkout -q --detach "$rev"
+[ "${1:-}" = --fetch-only ] && { echo "llama.cpp at $rev in $src"; exit 0; }
+mkdir -p "$build"
+[ -f "$build/CMakeCache.txt" ] || CUDACXX=${CUDACXX:-/usr/local/cuda/bin/nvcc} cmake -S vision_encoder -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_SRC="$PWD/$src" > "$build/configure.log" 2>&1 || { tail -n 20 "$build/configure.log" >&2; exit 1; }
+cmake --build "$build" --target bjn-vision-encode --parallel "${BJN_JOBS:-4}"
+ls -l "$build/bjn-vision-encode"

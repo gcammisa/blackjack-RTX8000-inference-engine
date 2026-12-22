@@ -1,0 +1,92 @@
+{
+ "layout": "bjn-sm75-matrix-planes-prototype",
+ "alignment": 128,
+ "formats": {
+  "Q8_0": {
+   "elements": 32,
+   "bytes": 34,
+   "planes": {
+    "codes": [
+     2,
+     34
+    ],
+    "scales": [
+     0,
+     2
+    ]
+   }
+  },
+  "Q4_K": {
+   "elements": 256,
+   "bytes": 144,
+   "planes": {
+    "codes": [
+     16,
+     144
+    ],
+    "meta": [
+     0,
+     16
+    ]
+   }
+  },
+  "Q5_K": {
+   "elements": 256,
+   "bytes": 176,
+   "planes": {
+    "codes": [
+     16,
+     176
+    ],
+    "meta": [
+     0,
+     16
+    ]
+   }
+  },
+  "Q6_K": {
+   "elements": 256,
+   "bytes": 210,
+   "planes": {
+    "codes": [
+     0,
+     192
+    ],
+    "meta": [
+     192,
+     210
+    ]
+   }
+  },
+  "BF16": {
+   "elements": 1,
+   "bytes": 2,
+   "planes": {
+    "values": [
+     0,
+     2
+    ]
+   }
+  },
+  "F16": {
+   "elements": 1,
+   "bytes": 2,
+   "planes": {
+    "values": [
+     0,
+     2
+    ]
+   }
+  },
+  "F32": {
+   "elements": 1,
+   "bytes": 4,
+   "planes": {
+    "values": [
+     0,
+     4
+    ]
+   }
+  }
+ }
+}

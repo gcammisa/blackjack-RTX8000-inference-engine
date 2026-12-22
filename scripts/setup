@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Private Python environment of the service and of the engine tools: a venv under .build with the pinned wheels
+of service/requirements.txt. Installs nothing outside the checkout; no model or GPU use.
+Environment: BJN_PYTHON (interpreter to build the venv from, default the one running this script; 3.12 or
+3.13), BJN_VENV (target, default .build/venv).
+"""
+
+from pathlib import Path
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+envdir = Path(os.environ.get("BJN_VENV", ROOT / ".build/venv"))
+scratch = ROOT / ".build/venv-setup"
+py = os.environ.get("BJN_PYTHON", sys.executable)
+scratch.mkdir(parents=True, exist_ok=True)
+subprocess.run([py, "-m", "venv", "--without-pip", envdir], check=True)
+# pip is not installed in the venv: one pinned wheel, checked against the index digest, is used from its file.
+ver = "25.3"
+meta = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/pip/{ver}/json", timeout=15))
+w = next(v for v in meta["urls"] if v["filename"] == f"pip-{ver}-py3-none-any.whl")
+path = scratch / w["filename"]
+if not path.exists():
+    data = urllib.request.urlopen(w["url"], timeout=30).read(4000000)
+    assert len(data) == w["size"] and hashlib.sha256(data).hexdigest() == w["digests"]["sha256"]
+    path.write_bytes(data)
+if hashlib.sha256(path.read_bytes()).hexdigest() != w["digests"]["sha256"]:
+    sys.exit("pip wheel digest mismatch")
+env = dict(
+    os.environ,
+    PYTHONPATH=str(path),
+    PIP_CONFIG_FILE="/dev/null",
+    PIP_DISABLE_PIP_VERSION_CHECK="1",
+    PIP_NO_INPUT="1",
+    PIP_CACHE_DIR=str(scratch / "cache"),
+    PYTHONNOUSERSITE="1",
+)
+args = ["--index-url", "https://pypi.org/simple", "--only-binary=:all:"]
+subprocess.run(
+    [envdir / "bin/python", "-m", "pip", "--isolated", "install", *args, "-r", str(ROOT / "service/requirements.txt")],
+    env=env,
+    check=True,
+)
+if "--freeze" in sys.argv:
+    subprocess.run([envdir / "bin/python", "-m", "pip", "--isolated", "freeze"], env=env, check=True)

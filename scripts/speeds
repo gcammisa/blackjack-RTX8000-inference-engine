@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Ultime N generazioni servite (default 10), dal registro privato .build/api/request-speeds.jsonl: solo metadati."""
+
+import argparse
+from collections import deque
+import json
+from pathlib import Path
+import sys
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("count", type=int, nargs="?", default=10)
+    count = p.parse_args().count
+    if not 1 <= count <= 1000:
+        p.error("N deve essere fra 1 e 1000")
+    path = Path(__file__).resolve().parents[1] / ".build/api/request-speeds.jsonl"
+    # Open the active inode first: on a concurrent rotation, do not join it to itself.
+    with path.open() as active:
+        recent = deque(maxlen=count)
+        try:
+            with open(str(path) + ".1") as older:
+                import os
+
+                if not os.path.samestat(os.fstat(active.fileno()), os.fstat(older.fileno())):
+                    recent.extend(older)
+        except FileNotFoundError:
+            pass
+        recent.extend(active)
+    print(
+        "UTC                   endpoint              input  output    TTFT s   prefill* tok/s   decode tok/s  worker        response_id"
+    )
+    fmt = lambda v, n: f"{v:.{n}f}" if v is not None else "—"
+    for line in recent:
+        r = json.loads(line)
+        print(
+            f"{r['completed_at'][:19]}Z  {r['endpoint'].removeprefix('/v1/'):<17} {r['prompt_tokens']:6}  {r['output_tokens']:6}  {fmt(r['native_ttft_s'], 4):>8}  {fmt(r['prefill_est_tps'], 2):>14}  {fmt(r['decode_tps'], 2):>13}  {r.get('worker','pre-tag'):<12}  {r['response_id']}"
+        )
+    if not recent:
+        print("Nessuna generazione registrata.")
+    print("* Prefill stimato dai token di input / tempo nativo al primo token.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,67 @@
+# Configuration of the gateway. Copy to data/gateway.toml and edit. Relative paths start from this file's directory.
+# Secrets are not written here: they live in files readable only by the service user (chmod 600).
+
+[server]
+host = "127.0.0.1"                          # address to listen on; put a TLS reverse proxy in front, or a trusted network
+port = 8090
+public_url = "https://blackjack.example.org"   # how members reach the gateway (login redirect, base URL shown to them)
+database = "gateway.sqlite3"
+session_hours = 12                          # browser session length
+
+[engine]
+url = "http://127.0.0.1:8094"               # the engine's service, without /v1
+key_file = "engine.key"                     # the engine's bearer; members never see it
+lanes = 4                                   # generations the engine runs at once (its BJN_LANES)
+read_timeout = 3600                         # seconds without a byte from the engine before giving up (a long prompt read is silent)
+
+[oidc]
+issuer = "https://id.example.org/realms/REALM"   # Keycloak: https://HOST/realms/REALM
+client_id = "blackjack"
+client_secret_file = "oidc.secret"
+scopes = "openid profile email"
+# idp_hint = "google"                       # Keycloak: alias of the identity provider the login button goes straight to
+
+[site]
+title = "Blackjack"
+login_label = "Accedi"
+# What the service is, shown on the home page and in the guide; plain text, an empty line between paragraphs.
+about = """
+Un servizio di inferenza compatibile con le API OpenAI, riservato ai membri dell'organizzazione.
+"""
+
+# Pausing the engine to lend the GPU to something else (see README.md, "Pausing the engine"). Leave the section out to switch the feature off.
+# [control]
+# stop_command = ["sh", "-c", "echo stop > data/control/request"]
+# start_command = ["sh", "-c", "echo start > data/control/request"]
+# switch_command = ["sh", "-c", "echo switch:{model} > data/control/request"]
+# status_command = ["systemctl", "is-active", "blackjack-engine.service"]
+# gpu_command = ["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader"]   # one line per process on the GPU
+# idle_minutes = 30                         # a paused engine restarts when the GPU has been unused this long
+
+# Optional: selectable models for the admin switcher (requires [control] switch_command).
+# [models.nemochonk]
+# id = "nemochonk-nano-95b-heretic"
+# label = "NemoChonk Nano 95B"
+# note = "520.000 token per richiesta · 1.048.576 condivisi · testo e immagini"
+# [models.qwen]
+# id = "qwen4-35b-a3b-abliterated-q6"
+# label = "Qwen4 35B Unbound"
+# note = "520.000 token per richiesta · 1.605.632 condivisi · testo e immagini"
+
+[access]
+# Every account of the realm may log in and get keys. Administrators see everyone's usage and set limits:
+admins = []                                 # by e-mail address, and/or
+admin_groups = ["blackjack-admin"]          # by group of the identity provider
+group_claim = "groups"                      # claim of the userinfo answer that lists a member's groups (dotted path)
+
+[limits]
+# Defaults for every member; an administrator can override them per member. 0 = no limit.
+max_parallel = 2                            # generations at once
+daily_tokens = 0                            # generated tokens per day (resets at local midnight)
+queue_seconds = 900                         # how long a request waits for a free slot before 429
+keepalive_seconds = 15                      # a streaming client that waits in silence gets a comment line this often (0 = never)
+max_keys = 5                                # live keys per member
+
+# Defaults for the members of a group, instead of the ones above. With several groups the most generous value applies.
+# [groups.staff]
+# max_parallel = 0

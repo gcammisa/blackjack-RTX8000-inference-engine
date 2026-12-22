@@ -1,0 +1,25 @@
+# Build, models, packs, releases and local state live here
+/.build/
+/third_party/
+/notes/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Gateway environment and data
+/gateway/.venv/
+/gateway/.venv-setup/
+/gateway/data/
+
+# Models and secrets never enter Git
+*.gguf
+*.pack
+*.key
+*.secret
+*.sqlite3*
+
+# macOS
+.DS_Store

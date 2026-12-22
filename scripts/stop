@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stop the service. The engine saves its conversations to disk before it exits, so the next start resumes them.
+set -eu
+systemctl stop blackjack-engine 2>/dev/null || true
+for i in $(seq 240); do test "$(pgrep -x bjn-sm75 | wc -l)" = 0 && { echo 'service stopped';exit 0; }; sleep 1; done
+echo 'the engine is still running' >&2;exit 1

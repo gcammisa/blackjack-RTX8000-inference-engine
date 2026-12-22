@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Create the gateway's private Python environment in .venv with the pinned wheels of requirements.txt.
+Works where the system Python has no pip: one pip wheel, checked against the index digest, is used from its file.
+Environment: BJG_PYTHON (interpreter to build the venv from; default the one running this script, 3.11+)."""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+venv, scratch = root/'.venv', root/'.venv-setup'
+if sys.version_info < (3, 11):
+    sys.exit('Python 3.11 or later is required')
+scratch.mkdir(exist_ok=True)
+subprocess.run([os.environ.get('BJG_PYTHON', sys.executable), '-m', 'venv', '--without-pip', venv], check=True)
+version = '25.3'
+meta = json.load(urllib.request.urlopen(f'https://pypi.org/pypi/pip/{version}/json', timeout=15))
+wheel = next(u for u in meta['urls'] if u['filename'] == f'pip-{version}-py3-none-any.whl')
+path = scratch/wheel['filename']
+if not path.exists():
+    path.write_bytes(urllib.request.urlopen(wheel['url'], timeout=30).read())
+if hashlib.sha256(path.read_bytes()).hexdigest() != wheel['digests']['sha256']:
+    path.unlink()
+    sys.exit('pip wheel digest mismatch')
+env = dict(os.environ, PYTHONPATH=str(path), PIP_CONFIG_FILE='/dev/null', PIP_DISABLE_PIP_VERSION_CHECK='1', PIP_NO_INPUT='1',
+           PIP_CACHE_DIR=str(scratch/'cache'), PYTHONNOUSERSITE='1')
+subprocess.run([venv/'bin/python', '-m', 'pip', '--isolated', 'install', '--index-url', 'https://pypi.org/simple',
+                '--only-binary=:all:', '-r', root/'requirements.txt'], env=env, check=True)
+print('ready:', venv/'bin/python')

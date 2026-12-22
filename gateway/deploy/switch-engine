@@ -1,0 +1,78 @@
+#!/bin/bash
+# Root-only systemd switcher. Configure the checkout, loopback listener and
+# profiles here at installation. The request supplies only a profile key.
+set -euo pipefail
+root=/opt/blackjack
+unit=blackjack-engine.service
+host=127.0.0.1
+port=8094
+case "${1-}" in
+    qwen) model=qwen4-35b-a3b-abliterated-q6; pool=1605632; options='--encoder-device gpu' ;;
+    nemochonk) model=nemochonk-nano-95b-heretic; pool=2097152; options='' ;;
+    *) exit 2 ;;
+esac
+umask 077
+exec 9>/run/blackjack-switch.lock
+flock -n 9
+cd "$root"
+dir=/etc/systemd/system/$unit.d
+mkdir -p "$dir"
+profile=$dir/50-model.conf
+current() {
+    .build/venv/bin/python - "$host" "$port" <<'PY'
+import json, sys
+from pathlib import Path
+from urllib.request import build_opener, ProxyHandler, Request
+base = 'http://{}:{}'.format(*sys.argv[1:])
+http = build_opener(ProxyHandler({}))
+key = Path('.build/api/endpoint.key').read_text().strip()
+try:
+    with http.open(base+'/health', timeout=2) as r:
+        if not json.load(r)['ready']:
+            sys.exit(1)
+    with http.open(Request(base+'/v1/models', headers={'Authorization': 'Bearer '+key}), timeout=2) as r:
+        print(json.load(r)['data'][0]['id'])
+except (OSError, ValueError, LookupError):
+    sys.exit(1)
+PY
+}
+wait_for() {
+    local until=$((SECONDS + 240))
+    while ((SECONDS < until)); do
+        if [[ $(current) == "$1" ]]; then return 0; fi
+        systemctl is-active --quiet "$unit" || return 1
+        sleep 2
+    done
+    return 1
+}
+old=$(current)
+[[ -n $old && $old != "$model" ]] || exit 0
+tmp=$(mktemp -d "$dir/.switch-XXXXXXXX")
+if [[ -f $profile ]]; then cp "$profile" "$tmp/previous"; fi
+cat > "$tmp/next" <<UNIT
+[Unit]
+Description=Blackjack inference service ($model)
+[Service]
+ExecStart=
+ExecStart=$root/scripts/serve --model $1 --host $host --port $port --pool $pool --ctx 520000 --lanes 4 $options
+UNIT
+rollback() {
+    trap - EXIT
+    echo "Switch to $model failed; restoring $old" >&2
+    systemctl stop "$unit" || true
+    if [[ -f $tmp/previous ]]; then mv "$tmp/previous" "$profile"; else rm -f "$profile"; fi
+    systemctl daemon-reload
+    systemctl start "$unit"
+    wait_for "$old"
+    echo "Restored $old"
+}
+trap rollback EXIT
+systemctl stop "$unit"
+mv "$tmp/next" "$profile"
+systemctl daemon-reload
+systemctl start "$unit"
+wait_for "$model"
+trap - EXIT
+rm -f "$tmp/previous"
+rmdir "$tmp"
+echo "Switched from $old to $model"

@@ -1,0 +1,6 @@
+[Unit]
+Description=Blackjack gateway: stop or start the engine as requested
+
+[Service]
+Type=oneshot
+ExecStart=/opt/blackjack-gateway/deploy/engine-control blackjack-engine.service /opt/blackjack-gateway/data/control/request

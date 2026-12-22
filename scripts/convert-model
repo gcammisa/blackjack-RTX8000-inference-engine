@@ -1,0 +1,20 @@
+#!/bin/bash
+# Convert the GGUF shards into what the engine reads: matrices.pack, experts.pack and the index that binds
+# them. Nothing is requantized: the quantized bytes are rearranged, and every tensor written is checked
+# against the GGUF by hash. CPU only, about five minutes per pack, ~50 GiB written.
+# Sources and destinations: service/site_config.py (model_dir -> matrix_dir, expert_dir, index).
+# Needs scripts/setup (numpy) and fetches llama.cpp for its Python module `gguf`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+site() { python3 service/site_config.py "$1"; }
+dir=$(site model_dir); M=$(site matrix_dir); E=$(site expert_dir); I=$(site index)
+s1=$(ls "$dir"/*-00001-of-00002.gguf); s2=$(ls "$dir"/*-00002-of-00002.gguf)
+scripts/build-vision-encoder --fetch-only >/dev/null
+export PYTHONPATH=$PWD/third_party/llama.cpp/gguf-py
+py=.build/venv/bin/python
+mkdir -p "$(dirname "$M")" "$(dirname "$E")" "$(dirname "$I")"
+[ -f "$M/manifest.json" ] && echo "present: $M" || $py convert/matrix_pack.py "$s1" "$M" --q6-shard2 "$s2"
+[ -f "$E/manifest.json" ] && echo "present: $E" || $py convert/expert_pack.py "$s1" "$E"
+$py convert/pack_index.py "$M" "$E" --manifests "$(sha256sum "$M/manifest.json" | cut -c1-64)" "$(sha256sum "$E/manifest.json" | cut -c1-64)" > "$I.new"
+mv "$I.new" "$I"
+sha256sum "$M/manifest.json" "$E/manifest.json" "$I"

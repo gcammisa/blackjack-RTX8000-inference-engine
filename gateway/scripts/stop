@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stop the gateway. Generations in flight are cut; the engine behind it keeps running.
+set -eu
+systemctl stop blackjack-gateway 2>/dev/null || true
+echo 'gateway stopped'

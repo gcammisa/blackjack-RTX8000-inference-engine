@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.24)
+set(CMAKE_CUDA_ARCHITECTURES 75-real)
+project(bjn_sm75 LANGUAGES CXX CUDA)
+add_executable(bjn-sm75 main.cu)
+set_target_properties(bjn-sm75 PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED YES CXX_STANDARD 17)
+target_compile_options(bjn-sm75 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--default-stream=per-thread> $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=-march=haswell>)
+
+find_package(CUDAToolkit REQUIRED)
+find_package(Threads REQUIRED)
+target_link_libraries(bjn-sm75 PRIVATE CUDA::cublas Threads::Threads)

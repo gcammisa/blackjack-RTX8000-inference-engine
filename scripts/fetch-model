@@ -1,0 +1,20 @@
+#!/bin/bash
+# Download the model files this engine runs, at a pinned revision, and check size and SHA-256 before a file
+# gets its final name: the two GGUF shards of the abliterated UD-Q6_K_XL tier and the image projector.
+# About 53 GiB; resumes an interrupted download. Destinations: service/site_config.py (model_dir, projector).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+base=https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF/resolve/adc42b50ad912f36717a5c8836bd1922a18caac7
+dir=$(python3 service/site_config.py model_dir); proj=$(python3 service/site_config.py projector)
+mkdir -p "$dir" "$(dirname "$proj")"
+get() {  # url destination bytes sha256
+    if [ -f "$2" ]; then echo "present: $2"; return; fi
+    curl -fL --retry 8 --retry-delay 10 -C - -o "$2.part" "$1"
+    [ "$(stat -c %s "$2.part")" = "$3" ] || { echo "size mismatch: $2.part" >&2; exit 1; }
+    echo "$4  $2.part" | sha256sum -c - >/dev/null || { echo "SHA-256 mismatch: $2.part" >&2; exit 1; }
+    mv "$2.part" "$2"; chmod 0444 "$2"; echo "verified: $2"
+}
+n=Qwen4-35B-A3B-abliterated-UD-Q6_K_XL
+get "$base/UD-Q6_K_XL/$n-00001-of-00002.gguf" "$dir/$n-00001-of-00002.gguf" 30450999392 220d5281bcbc33e5efdd568163f38e7e36bae3bbd2cc59803ddc5b35bdef3f66
+get "$base/UD-Q6_K_XL/$n-00002-of-00002.gguf" "$dir/$n-00002-of-00002.gguf" 21760487616 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e
+get "$base/mmproj-BF16.gguf" "$proj" 902822144 db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e

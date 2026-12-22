@@ -1,0 +1,41 @@
+#!/bin/bash
+# Make a built engine the released one: copy it to .build/release and pin, by SHA-256, everything the
+# service loads (engine, image encoder, projector, pack manifests, index). CPU only; no service is touched.
+# Packs, index, encoder and projector are those of this installation (service/site_config.py); the three
+# optional arguments override the packs for one release.
+# usage: scripts/release BUILD_DIR [MATRIX_PACK_DIR EXPERT_PACK_DIR INDEX_FILE]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+build=${1:?build directory}
+test $# = 1 || test $# = 4 || { echo 'usage: scripts/release BUILD_DIR [MATRIX_PACK_DIR EXPERT_PACK_DIR INDEX_FILE]' >&2; exit 2; }
+test -f "$build/bjn-sm75"
+if systemctl is-active --quiet blackjack-engine; then echo 'blackjack-engine is running the current release: stop it first (scripts/stop)' >&2; exit 1; fi
+r=.build/release; mkdir -p "$r"
+# The host-side sampler has its own test: a release must pass it.
+g++ -std=c++17 -O2 -o "$r/sampler_test" engine/sampler_test.cpp -Iengine && "$r/sampler_test" >/dev/null
+python3 - "$@" <<'PY'
+import hashlib, json, shutil, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, 'service')
+import site_config
+build, given = sys.argv[1], sys.argv[2:]
+s = site_config.site()
+matrix, experts, index = given if given else (s['matrix_dir'], s['expert_dir'], s['index'])
+def sha(p):
+    with open(site_config.ROOT/p, 'rb') as f: return hashlib.file_digest(f, 'sha256').hexdigest()
+# Pack payloads are tens of GiB: their manifests carry the payload digests, and the index binds both manifests.
+packs = [f'{matrix}/matrices.pack', f'{experts}/experts.pack', index]
+files = ['.build/release/bjn-sm75', s['encoder'], s['projector'], f'{matrix}/manifest.json', f'{experts}/manifest.json', index]
+missing = [p for p in [*packs, *files[1:]] if not (site_config.ROOT/p).is_file()]
+if missing: sys.exit('missing: '+', '.join(missing))
+r = Path('.build/release')
+if (r/'bjn-sm75').is_file():
+    shutil.copy2(r/'bjn-sm75', r/'bjn-sm75.previous')
+    if (r/'release.json').is_file(): shutil.copy2(r/'release.json', r/'release.previous.json')
+shutil.copy2(Path(build)/'bjn-sm75', r/'bjn-sm75.new'); (r/'bjn-sm75.new').replace(r/'bjn-sm75')
+release = dict(commit=subprocess.check_output(['git', 'rev-parse', '--short', 'HEAD'], text=True).strip(),
+               dirty=bool(subprocess.check_output(['git', 'status', '--porcelain', '--', 'engine', 'service'], text=True).strip()),
+               built_from=build, packs=packs, sha256={f: sha(f) for f in files})
+(r/'release.json').write_text(json.dumps(release, indent=1) + '\n')
+print('released', release['commit'], 'dirty' if release['dirty'] else 'clean', release['sha256']['.build/release/bjn-sm75'][:16])
+PY

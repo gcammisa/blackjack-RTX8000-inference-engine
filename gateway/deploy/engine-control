@@ -1,0 +1,30 @@
+#!/bin/sh
+# Root helper of the gateway's engine control: read one token from the request file the gateway writes, and
+# stop, start, or switch the engine's unit accordingly. Run by systemd when the file changes.
+# usage: engine-control UNIT REQUEST_FILE [SWITCH_SCRIPT]
+set -eu
+unit=${1:?unit}; file=${2:?request file}; switcher=${3:-}
+# The gateway may write a new request while the previous one is being carried out (a stop takes a while):
+# act until the file says what was last done.
+done=
+while :; do
+    [ -f "$file" ] && [ ! -L "$file" ] || exit 0
+    want=$(head -c 48 "$file")
+    [ "$want" != "$done" ] || exit 0
+    case "$want" in
+        stop) systemctl stop "$unit" || true;;
+        start) systemctl start --no-block "$unit" || true;;
+        switch:*)
+            target=${want#switch:}
+            case "$target" in
+                ''|-*|*[!a-z0-9_-]*) exit 0;;
+            esac
+            [ "${#target}" -le 32 ] || exit 0
+            if [ -n "$switcher" ] && [ -x "$switcher" ]; then
+                "$switcher" "$target"
+            fi
+            ;;
+        *) exit 0;;
+    esac
+    done=$want
+done
